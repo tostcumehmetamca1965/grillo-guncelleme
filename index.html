@@ -1168,7 +1168,7 @@ setInterval(()=>{if(!S.ekran){mkOnizle();if(S.mkOn&&mOnAnah==='bos')mVitrinCiz()
    Adres GitHub Pages'te (…github.io) ya da ?bulut ile açılınca bu mod çalışır.
    Kullanıcı e-posta + şifreyle girer, kasadaki eşleştirme kodunu yazıp dükkanı hesabına bağlar.
    Veriler kasanın gönderdiği kopyadır; yapılan değişiklik (menü, fiyat, ayar) birkaç saniyede kasaya iner. */
-const BULUT={url:'https://bilyjofwgdnxwqepanpr.supabase.co',key:'sb_publishable_H8J1tirDOUn3gmPhbrI7eg_FLbKL3jA'};
+const BULUT={url:'https://jgcqyitsvwvaxcazkkil.supabase.co',key:'sb_publishable_IdMOkjAZwGNgAH6FBRdCHA_4nLY33mY'};
 const bulutModu=()=>/\.github\.io$/.test(location.hostname)||new URLSearchParams(location.search).has('bulut');
 const Bulut={name:'Bulut · uzaktan yönetim',remote:true,bulut:true,sb:null,dukkan:null,kullanici:null,ch:null,
   istemci(){if(!this.sb){if(!window.supabase)throw new Error('Bulut kütüphanesi yüklenemedi (internet?)');this.sb=supabase.createClient(BULUT.url,BULUT.key)}return this.sb},

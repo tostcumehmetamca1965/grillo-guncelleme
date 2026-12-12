@@ -75,6 +75,11 @@ drop policy if exists kv_sil on public.kv; create policy kv_sil on public.kv for
 drop policy if exists komut_oku on public.komut; create policy komut_oku on public.komut for select to authenticated using (public.uye_mi(dukkan));
 drop policy if exists komut_ekle on public.komut; create policy komut_ekle on public.komut for insert to authenticated with check (public.uye_mi(dukkan) and durum='bekliyor');
 
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on public.kv to authenticated;
+grant select, insert on public.komut to authenticated;
+grant select on public.dukkan_uye to authenticated;
+grant usage, select on sequence public.kv_seq, public.komut_id_seq to authenticated;
 revoke select on public.dukkan from authenticated, anon;
 grant select (id, ad, sahip, son_gorulme, surum, durum, olusturma) on public.dukkan to authenticated;
 grant update (ad) on public.dukkan to authenticated;
