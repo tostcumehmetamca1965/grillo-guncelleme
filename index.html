@@ -468,7 +468,7 @@ const CFG=LS.get('tma_cfg',null);
 
 /* ================= veri katmanı ================= */
 const cache={};const listeners=[];const emit=()=>listeners.forEach(f=>f());
-const gunluk=k=>/^(satis|iptal|cekmece):/.test(k);
+const gunluk=k=>/^(satis|iptal|cekmece|stokh):/.test(k);
 const Local={
   name:'Bu cihaz (demo modu)',remote:false,bc:null,
   db(){return LS.get('tma_kv',{})},
@@ -550,6 +550,15 @@ const MODULLER=[];
 function modul(m){MODULLER.push(m)}
 function modulleriBagla(){for(const m of MODULLER){if(m.eylemler)Object.assign(A,m.eylemler)}}
 const modulAyarKartlari=()=>MODULLER.map(m=>{try{return m.ayarKart?m.ayarKart()||'':''}catch(e){console.error(e);return ''}}).join('');
+/* sekmeler:[{k,ad,i,hic,renk:[c1,c2],roller:['kasa','yonetici'],rozet(),bilgi(),html()}] · olaylar:{siparis,iptal,paketOnay} · bildirimler() · gunlukOnek:['stokh:'] */
+const modulDene=(f,d)=>{try{return f()}catch(e){console.error(e);return d}};
+const modulSekmeleri=rol=>MODULLER.flatMap(m=>(m.sekmeler||[]).filter(t=>!t.roller||t.roller.includes(rol)));
+const modulSekme=k=>MODULLER.flatMap(m=>m.sekmeler||[]).find(t=>t.k===k);
+const modulSekmeHTML=t=>modulDene(()=>t.html(),'<div class="empty">Bu bölüm açılamadı</div>');
+const modulRozet=t=>t.rozet?modulDene(()=>t.rozet(),''):'';
+function olay(ad,d){for(const m of MODULLER){const f=m.olaylar&&m.olaylar[ad];if(f)Promise.resolve().then(()=>f(d)).catch(e=>console.error('modül olayı',m.ad,ad,e))}}
+const modulBildirimleri=()=>MODULLER.flatMap(m=>m.bildirimler?modulDene(()=>m.bildirimler()||[],[]):[]);
+function modulleriBaslat(){for(const m of MODULLER)if(m.baslat)modulDene(()=>m.baslat())}
 const VARS_EN=12,VARS_BOY=7;
 const SEKIL_CM={kare:[80,80],yuvarlak:[80,80],uzun:[140,80]};
 function varsayilanDuzen(){const N=+(cache.ayar&&cache.ayar.masaSayisi)||30,b=[{id:'ic',ad:'İç Salon',r:0,en:VARS_EN,boy:VARS_BOY},{id:'bahce',ad:'Bahçe',r:2,en:VARS_EN,boy:VARS_BOY}];const ilk=Math.min(N,18),m=[];
@@ -738,9 +747,10 @@ function krokiHTML(bid,onc,edit){const b=bolge(bid);if(!b)return '<div class="em
 
 /* ---------- KASA paneli ---------- */
 function kasaNav(){const nf=fisler().length,ac=acikMasalar().length,ny=onlineList().filter(o=>o.durum==='yeni').length;
-  return [{k:'ana',ad:'Ana sayfa',i:'ev'},{k:'paket',ad:'Paket Servis',i:'sepet',b:ny||''},{k:'masalar',ad:'Masalar',i:'masa',b:ac||''},{k:'siparis',ad:'Siparişler',i:'fis',b:nf||''},{k:'gunsonu',ad:'Gün Sonu',i:'gun'}]}
-function kasaHTML(){if(!['ana','masalar','siparis','gunsonu','paket'].includes(S.tab))S.tab='ana';
+  return [{k:'ana',ad:'Ana sayfa',i:'ev'},{k:'paket',ad:'Paket Servis',i:'sepet',b:ny||''},{k:'masalar',ad:'Masalar',i:'masa',b:ac||''},{k:'siparis',ad:'Siparişler',i:'fis',b:nf||''},{k:'gunsonu',ad:'Gün Sonu',i:'gun'},...modulSekmeleri('kasa').map(t=>({k:t.k,ad:t.ad,i:t.i,b:modulRozet(t)}))]}
+function kasaHTML(){if(!['ana','masalar','siparis','gunsonu','paket'].includes(S.tab)&&!modulSekmeleri('kasa').some(t=>t.k===S.tab))S.tab='ana';
   if(S.tab==='ana')return homeHTML();
+  {const mt=modulSekme(S.tab);if(mt)return shell(kasaNav(),mt.ad,modulSekmeHTML(mt))}
   if(S.tab==='masalar'&&S.masa!=null)return masaEkrani();
   let body='',title='';
   if(S.tab==='masalar'){title='Masalar';body=masalarHTML()}
@@ -867,11 +877,12 @@ function wizHTML(){const w=S.wiz,u=urun(w.uid);if(!u)return '';const gs=wizGrupl
 /* ================= YÖNETİCİ paneli ================= */
 const YNAV=[{k:'ana',ad:'Ana sayfa',i:'ev'},{k:'menu',ad:'Menü',i:'menu'},{k:'secenek',ad:'Seçenekler',i:'opt'},{k:'kroki',ad:'Masa düzeni',i:'duzen'},{k:'paketayar',ad:'Paket Servis',i:'sepet'},{k:'aysonu',ad:'Ay Sonu',i:'ay'},{k:'gunsonu',ad:'Gün Sonu',i:'gun'},{k:'kul',ad:'Kullanıcılar',i:'kul'},{k:'ayar',ad:'Ayarlar',i:'ayar'}];
 const TILE={paketayar:['#FF7A18','#FF843D'],menu:['#FF7B4F','#C24618'],secenek:['#FFC53D','#FF8A00'],kroki:['#FFA07E','#7B2FF7'],aysonu:['#4C8DFF','#5B3CFF'],gunsonu:['#16C98D','#04956F'],kul:['#1CC8EE','#0A6FB8'],ayar:['#A08BFF','#6247EA']};
-function yoneticiHTML(){if(!YNAV.some(n=>n.k===S.tab))S.tab='ana';
-  const t=YNAV.find(n=>n.k===S.tab);let body;
+const yNav=()=>{const ms=modulSekmeleri('yonetici').map(t=>({k:t.k,ad:t.ad,i:t.i,b:modulRozet(t)}));const i=YNAV.findIndex(n=>n.k==='kul');return [...YNAV.slice(0,i),...ms,...YNAV.slice(i)]};
+function yoneticiHTML(){const NAV=yNav();if(!NAV.some(n=>n.k===S.tab))S.tab='ana';
+  const t=NAV.find(n=>n.k===S.tab);let body;const mt=modulSekme(S.tab);if(mt)return shell(NAV,t.ad,modulSekmeHTML(mt));
   switch(S.tab){case 'menu':body=menuHTML();break;case 'secenek':body=secenekHTML();break;case 'kroki':body=krokiEditHTML();break;case 'aysonu':body=aySonuHTML();break;
    case 'gunsonu':body=gunSonuHTML();break;case 'kul':body=kulHTML();break;case 'ayar':body=ayarHTML();break;case 'paketayar':body=paketAyarHTML();break;default:return homeHTML()}
-  return shell(YNAV,S.tab==='ana'?'Yönetici paneli':t.ad,body)}
+  return shell(NAV,S.tab==='ana'?'Yönetici paneli':t.ad,body)}
 function anaHTML(){const ac=acikMasalar(),bs=bugunSatis();
   const bilgi={menu:`${tumUrunler().length} ürün · ${kats().length} kategori`,secenek:`${secLib().length} seçenek grubu`,kroki:`${bolgeler().length} bölge · ${masaListe().length} masa`,aysonu:'Gelir · gider · kâr tablosu',gunsonu:`Bugün ${tl(bs.reduce((s,x)=>s+x.toplam,0))}`,kul:`${(cache.kullanicilar||[]).length} kişi`,ayar:'Yazıcı, bağlantı, şehir'};
   return `<div class="widgets" id="widgets">${widgetsHTML()}</div>
@@ -1035,10 +1046,12 @@ const HDEFS='<svg width="0" height="0" style="position:absolute"><defs><linearGr
 function bildirimler(){const L=[];
   onlineList().filter(o=>o.durum==='yeni').forEach(o=>L.push({r:platRozet(o.platform,46),t:'Yeni paket siparişi!',s:`${PLAT[o.platform]?.ad||''} · ${saat(o.t)} · ${tl(o.toplam)}`,go:"A.tab('paket')"}));
   if(S.mode==='kasa'||S.user.rol!=='garson')fisler().slice(0,4).forEach(f=>L.push({r:`<span class="plr" style="width:46px;height:46px;background:linear-gradient(135deg,#FFC53D,#FF8A00);font-size:15px">${f.iptal?'!':'M'}</span>`,t:`${esc(fisAd(f))} ${f.iptal?'iptal':'hazırlanıyor'}`,s:`${f.kalemler.reduce((a,k)=>a+k.adet,0)} ürün · ${dk(f.t)} dk önce`,go:"A.tab('siparis')"}));
+  L.push(...modulBildirimleri());
   return L}
 function homeHTML(){const kasaM=S.mode==='kasa',h=S.hava||{},bl=bildirimler(),ny=onlineList().filter(o=>o.durum==='yeni').length,nf=fisler().length;
   const T=kasaM?[['masalar','Masalar','masa'],['hizli','Hızlı Satış','hizli'],['paket','Paket Servis','paket',ny],['siparis','Mutfak','mutfak',nf],['gunsonu','Gün Sonu','gun'],['@cekmece','Çekmece','kasa']]
     :[['@kasa','Kasa','kasa'],['menu','Ürünler','menu'],['secenek','Seçenekler','opt'],['kroki','Masa Düzeni','duzen'],['paketayar','Paket Servis','paket'],['aysonu','Ay Sonu','ay'],['gunsonu','Gün Sonu','gun'],['kul','Kullanıcılar','kul']];
+  {const ms=modulSekmeleri(kasaM?'kasa':'yonetici').map(t=>[t.k,t.ad,t.hic||t.i,modulRozet(t)]);const at=kasaM?T.findIndex(x=>x[0]==='@cekmece'):T.findIndex(x=>x[0]==='kul');T.splice(at<0?T.length:at,0,...ms)}
   const on=navigator.onLine;
   return `${HDEFS}<div class="home"><div class="h-top"><img src="${LOGO}" alt=""><span class="h-dk">${esc(ayar().dukkan).toLocaleUpperCase('tr-TR')}</span><div class="sp"></div>
    <div class="h-st"><b style="color:${on?'#3BE08A':'#F5503E'}">●</b> İnternet<small>${on?'BAĞLI':'YOK'}</small></div>
@@ -1179,8 +1192,8 @@ const Bulut={name:'Bulut · uzaktan yönetim',remote:true,bulut:true,sb:null,duk
     const sec=LS.get('grillo_dukkan',null);this.dukkan=(l.find(d=>d.id===sec)||l[0]);this.liste=l;
     await this.yukle();this.dinle()},
   async yukle(){const sb=this.istemci(),d=this.dukkan.id,t=gun();
-    const a=await sb.from('kv').select('k,v').eq('dukkan',d).not('k','like','satis:%').not('k','like','iptal:%').not('k','like','cekmece:%');if(a.error)throw a.error;
-    const b=await sb.from('kv').select('k,v').eq('dukkan',d).or(`k.like.satis:${t}:%,k.like.iptal:${t}:%,k.like.cekmece:${t}:%`);
+    const a=await sb.from('kv').select('k,v').eq('dukkan',d).not('k','like','satis:%').not('k','like','iptal:%').not('k','like','cekmece:%').not('k','like','stokh:%');if(a.error)throw a.error;
+    const b=await sb.from('kv').select('k,v').eq('dukkan',d).or(`k.like.satis:${t}:%,k.like.iptal:${t}:%,k.like.cekmece:${t}:%,k.like.stokh:${t}:%`);
     for(const k in cache)delete cache[k];for(const r of [...a.data,...(b.data||[])])cache[r.k]=r.v},
   dinle(){const sb=this.istemci();try{this.ch&&sb.removeChannel(this.ch)}catch(e){}
     this.ch=sb.channel('kv-'+this.dukkan.id).on('postgres_changes',{event:'*',schema:'public',table:'kv',filter:'dukkan=eq.'+this.dukkan.id},p=>{
@@ -1252,6 +1265,221 @@ modul({ad:'bulut',eylemler:{
     try{await Bulut.komut(tur);toast('Komut gönderildi');await A.bulutTazele()}catch(e){toast('Gönderilemedi: '+e.message)}},
   async bulutTazele(){try{await Bulut.durumTazele()}catch(e){}render()}
 }});
+/* ================= STOK modülü =================
+   Veri: 'stok' {kalemler:{id:{id,ad,birim:'adet'|'gr'|'ml',miktar,kritik,fiyat(₺/birim)}}, paket:{siparişId:zaman}}
+         'recete' {urun:{urunId:[{s,m,r}]}, secenek:{seçenekAdı:[{s,m,r}]}}   (m boşsa hesaba katılmaz)
+         'stokh:GÜN:id' hareket {tur:'satis'|'iptal'|'paket'|'giris'|'sayim', t, kim, ref, satirlar:[{s,ad,m}], tutar?}
+   Sipariş mutfağa gönderilince reçeteye göre düşer, iptalde geri eklenir. Stok eksiye düşebilir; satış engellenmez. */
+const SB={adet:{b:'adet',k:1,kc:'adet',fb:'adet'},gr:{b:'kg',k:1000,kc:'gr',fb:'kg'},ml:{b:'lt',k:1000,kc:'ml',fb:'lt'}};
+const stokVeri=()=>cache.stok||{kalemler:{}};
+const stokK=id=>(stokVeri().kalemler||{})[id];
+const stokKalemler=()=>Object.values(stokVeri().kalemler||{}).sort((a,b)=>a.ad.localeCompare(b.ad,'tr'));
+const receteVeri=()=>cache.recete||{urun:{},secenek:{}};
+const sNorm=s=>String(s||'').toLocaleLowerCase('tr-TR').replace(/\s+/g,' ').trim();
+const sYuv=(v,k)=>Math.round((v||0)*1000)/1000;
+const sBuyuk=(m,b)=>(m||0)/((SB[b]||SB.adet).k);
+const sFmt=(m,b)=>{const u=SB[b]||SB.adet;if(u.k>1&&m&&Math.abs(m)<u.k)return (+m).toLocaleString('tr-TR',{maximumFractionDigits:0})+' '+u.kc;return sBuyuk(m,b).toLocaleString('tr-TR',{maximumFractionDigits:u.k>1?2:1})+' '+u.b};
+const sKucukFmt=(m,b)=>(m==null||m==='')?'—':(+m).toLocaleString('tr-TR',{maximumFractionDigits:2})+' '+(SB[b]||SB.adet).kc;
+const sFiyatFmt=k=>k.fiyat>0?tl(k.fiyat*(SB[k.birim]||SB.adet).k)+'/'+(SB[k.birim]||SB.adet).fb:'—';
+const stokAzalan=()=>stokKalemler().filter(k=>k.kritik>0&&(k.miktar||0)<=k.kritik);
+const stokYonetici=()=>S.mode==='yonetici'||B.bulut;
+const urunBul=k=>(k.uid&&urun(k.uid))||tumUrunler().find(u=>sNorm(u.ad)===sNorm(k.ad));
+
+/* reçeteden ihtiyaç: {stokId: miktar} */
+function stokIhtiyac(ks){const R=receteVeri(),need={},eksik=[];
+  for(const k of ks||[]){const u=urunBul(k);let var_=false;const ekle=l=>{for(const x of l||[])if(+x.m>0&&stokK(x.s)){need[x.s]=(need[x.s]||0)+(+x.m)*(+k.adet||1);var_=true}};
+    if(u)ekle((R.urun||{})[u.id]);for(const sc of k.sec||[])ekle((R.secenek||{})[sc.o]);if(!var_)eksik.push(k.ad)}
+  return {need,eksik}}
+/* stok değiştir + hareket yaz. kontrol(st) false dönerse hiçbir şey yapılmaz (ör. paket zaten düşülmüş) */
+async function stokUygula(need,isaret,tur,ref,kontrol){const ids=Object.keys(need).filter(i=>need[i]);if(!ids.length)return false;let sat=[],iptal=false;
+  await B.mutate('stok',st=>{st=st||{kalemler:{}};st.kalemler=st.kalemler||{};sat=[];iptal=false;if(kontrol&&kontrol(st)===false){iptal=true;return st}
+    for(const id of ids){const k=st.kalemler[id];if(!k)continue;const d=isaret*need[id];k.miktar=sYuv((k.miktar||0)+d);sat.push({s:id,ad:k.ad,m:sYuv(d)})}return st});
+  if(iptal||!sat.length)return false;
+  await B.mutate('stokh:'+gun()+':'+uid(),()=>({tur,t:Date.now(),kim:S.user?S.user.ad:'',ref:ref||'',satirlar:sat}));return true}
+async function stokPaket(d){if(!d||!d.id)return;const {need}=stokIhtiyac(d.kalemler);if(!Object.keys(need).length)return;
+  await stokUygula(need,-1,'paket',d.masa,st=>{st.paket=st.paket||{};if(st.paket[d.id])return false;st.paket[d.id]=Date.now();
+    const sinir=Date.now()-4*864e5;for(const k in st.paket)if(st.paket[k]<sinir)delete st.paket[k]})}
+
+let stokOnceAz=null;
+const STOK_TASLAK_ET=['Beşler Sucuk','Kasap Sucuk','Osmanlı Sucuk','Dana Salam','Dana Jambon','Dil Füme','Dana Kavurma','Dana Pastırma','İsli Kuru Et'];
+const HIZLI_GRAM=[['ekmek','Her tostta ekmek','adet'],['et_tost','Et tostunda et','gr'],['et_karisik','Karışıkta et','gr'],['peynir_tost','Peynirli tostta peynir','gr'],['peynir_secenek','Karışıkta seçilen peynir','gr'],['salca','Salça (acı / tatlı)','gr']];
+
+function stokHTML(){const yon=stokYonetici(),SEK=[['durum','Durum'],['kabul','Mal kabul'],['sayim','Sayım'],['hareket','Hareketler'],...(yon?[['kalem','Malzemeler'],['recete','Reçeteler']]:[])];
+  if(!SEK.some(x=>x[0]===S.stokSek))S.stokSek='durum';
+  const ust=`<div class="seg" style="margin-bottom:16px;max-width:${yon?760:520}px">${SEK.map(([k,a])=>`<button class="${S.stokSek===k?'on':''}" onclick="A.skSek('${k}')">${a}</button>`).join('')}</div>`;
+  const g={durum:skDurumHTML,kabul:skKabulHTML,sayim:skSayimHTML,hareket:skHareketHTML,kalem:skKalemHTML,recete:skReceteHTML}[S.stokSek];
+  return ust+g()}
+
+function skBosHTML(){const yon=stokYonetici();return `<div class="card box"><h3>Stok henüz kurulmadı</h3><p class="muted">Malzemeleri (ekmek, sucuk, peynir…) ve her ürünün reçetesini girince, sipariş mutfağa gittiği an stok kendiliğinden düşer.</p>
+  ${yon?`<div class="row wr" style="gap:10px;margin-top:10px"><button class="btn" onclick="A.skTaslak()">Menüden malzeme ve reçete taslağı oluştur</button><button class="btn o" onclick="A.skIcecek()">İçecekleri adetle bağla</button><button class="btn o" onclick="A.skKalemEkle()">+ Tek malzeme</button></div>
+  <p class="muted" style="margin-top:10px">Taslak; ekmek, etler, peynirler, salça, domates, patates ve soğan halkasını ekler ve reçeteleri kurar. Gramajları sen girersin ("Reçeteler" → Hızlı gramaj).</p>`:'<p class="muted">Malzeme ve reçeteleri yönetici panelinden girin.</p>'}</div>`}
+
+function skDurumHTML(){const l=stokKalemler();if(!l.length)return skBosHTML();const az=stokAzalan(),deger=l.reduce((s,k)=>s+Math.max(0,k.miktar||0)*(k.fiyat||0),0);
+  const eksikRecete=tumUrunler().filter(u=>u.aktif!==false&&!skUrunTam(u)).length;
+  return `<div class="stats" style="margin-bottom:14px"><div class="stat"><small>Malzeme</small><b>${l.length}</b></div><div class="stat ${az.length?'hi':''}"><small>Azalan</small><b>${az.length}</b></div><div class="stat"><small>Stok değeri</small><b>${tl(deger)}</b></div><div class="stat"><small>Reçetesi eksik ürün</small><b>${eksikRecete}</b></div></div>
+  ${az.length?`<div class="banner" style="margin-bottom:14px;border-radius:14px">Azalan: ${az.map(k=>`<b>${esc(k.ad)}</b> (${sFmt(k.miktar,k.birim)})`).join(' · ')}</div>`:''}
+  <div class="card box"><table class="tbl"><tr><th>Malzeme</th><th>Mevcut</th><th>Kritik seviye</th><th>Birim maliyet</th><th>Değer</th></tr>
+  ${l.map(k=>{const azm=k.kritik>0&&(k.miktar||0)<=k.kritik;return `<tr style="${azm?'background:#FDECE7':''}"><td><b>${esc(k.ad)}</b></td><td style="${(k.miktar||0)<0||azm?'color:#C8361B;font-weight:700':''}">${sFmt(k.miktar,k.birim)}</td><td>${k.kritik>0?sFmt(k.kritik,k.birim):'<span class="muted">—</span>'}</td><td>${sFiyatFmt(k)}</td><td>${tl(Math.max(0,k.miktar||0)*(k.fiyat||0))}</td></tr>`}).join('')}</table></div>`}
+
+/* ---- mal kabul ---- */
+const skYeniSatir=()=>({s:'',mk:'',u:'b',tutar:''});
+function skKabulHTML(){const l=stokKalemler();if(!l.length)return skBosHTML();S.sKabul=S.sKabul&&S.sKabul.length?S.sKabul:[skYeniSatir(),skYeniSatir(),skYeniSatir()];
+  const top=S.sKabul.reduce((s,x)=>s+(tnum(x.tutar)||0),0);
+  return `<div class="card box"><div class="row wr" style="margin-bottom:10px"><h3 style="margin:0">Gelen mal</h3><div class="sp"></div>
+   <button class="btn o sm" disabled title="Yakında: toptancı faturasının fotoğrafından satırlar otomatik dolacak">Faturadan oku (yakında)</button></div>
+   <label class="f" style="max-width:420px;margin-bottom:10px"><small>Tedarikçi / not (isteğe bağlı)</small><input value="${esc(S.sKabulNot||'')}" onchange="S.sKabulNot=this.value"></label>
+   <table class="tbl"><tr><th>Malzeme</th><th style="width:130px">Miktar</th><th style="width:110px">Birim</th><th style="width:150px">Toplam tutar (₺)</th><th style="width:50px"></th></tr>
+   ${S.sKabul.map((x,i)=>{const k=stokK(x.s),u=k?SB[k.birim]:null;return `<tr><td><select onchange="A.skKSet(${i},'s',this.value)"><option value="">Seçin…</option>${l.map(y=>`<option value="${y.id}" ${y.id===x.s?'selected':''}>${esc(y.ad)}</option>`).join('')}</select></td>
+    <td><input inputmode="decimal" value="${esc(x.mk)}" onchange="A.skKSet(${i},'mk',this.value)"></td>
+    <td>${u?(u.k>1?`<select onchange="A.skKSet(${i},'u',this.value)"><option value="b" ${x.u!=='k'?'selected':''}>${u.b}</option><option value="k" ${x.u==='k'?'selected':''}>${u.kc}</option></select>`:u.b):'<span class="muted">—</span>'}</td>
+    <td><input inputmode="decimal" value="${esc(x.tutar)}" onchange="A.skKSet(${i},'tutar',this.value)" placeholder="boş bırakılabilir"></td><td><button class="btn d sm" onclick="A.skKSil(${i})">×</button></td></tr>`}).join('')}</table>
+   <div class="row wr" style="margin-top:12px;gap:10px"><button class="btn o" onclick="A.skKEkle()">+ Satır</button><div class="sp"></div><span class="muted" id="skTop">${top?'Toplam '+tl(top):''}</span><button class="btn g" onclick="A.skKaydet()">Stoğa ekle</button></div>
+   <p class="muted" style="margin-top:8px">Tutar girilirse malzemenin birim maliyeti ortalamaya göre güncellenir; reçete maliyetleri ve kâr oranı buradan hesaplanır.</p></div>`}
+
+/* ---- sayım ---- */
+function skSayimHTML(){const l=stokKalemler();if(!l.length)return skBosHTML();S.sSayim=S.sSayim||{};
+  return `<div class="card box"><div class="row wr" style="margin-bottom:6px"><h3 style="margin:0">Sayım</h3><div class="sp"></div><button class="btn g" onclick="A.skSayimKaydet()">Sayımı kaydet</button></div>
+  <p class="muted">Sadece saydığın malzemeye gerçek miktarı yaz; boş bıraktıkların değişmez. Programdaki miktarla fark fire olarak kaydedilir.</p>
+  <table class="tbl"><tr><th>Malzeme</th><th>Programda</th><th style="width:170px">Sayılan</th><th>Fark</th></tr>
+  ${l.map(k=>{const v=S.sSayim[k.id],u=SB[k.birim]||SB.adet,f=v!=null&&v!==''?tnum(v)*u.k-(k.miktar||0):null;
+   return `<tr><td><b>${esc(k.ad)}</b></td><td>${sFmt(k.miktar,k.birim)}</td><td><div class="row" style="gap:6px"><input inputmode="decimal" value="${esc(v??'')}" onchange="A.skSay('${k.id}',this.value)" style="max-width:110px"><span class="muted">${u.b}</span></div></td>
+   <td id="skf_${k.id}">${skFarkHTML(k,f)}</td></tr>`}).join('')}</table></div>`}
+const skFarkHTML=(k,f)=>f==null||!isFinite(f)?'<span class="muted">—</span>':`<b style="color:${f<0?'#C8361B':f>0?'#0A7F6A':'inherit'}">${f>0?'+':''}${sFmt(f,k.birim)}</b>${k.fiyat>0&&f?` <span class="muted">(${tl(f*k.fiyat)})</span>`:''}`;
+
+/* ---- hareketler ---- */
+const skTurAd={satis:'Satış',iptal:'İptal (geri)',paket:'Paket servis',giris:'Mal kabul',sayim:'Sayım farkı'};
+function skHareketHTML(){const d=S.stokTarih||gun();const src=d===gun()?cache:(S.stokGecmis||{});
+  const l=Object.keys(src).filter(k=>k.startsWith('stokh:'+d+':')).map(k=>src[k]).sort((a,b)=>b.t-a.t);
+  const tuk={};l.filter(h=>h.tur==='satis'||h.tur==='paket'||h.tur==='iptal').forEach(h=>h.satirlar.forEach(x=>{tuk[x.s]=(tuk[x.s]||0)-x.m}));
+  const tukL=Object.keys(tuk).filter(i=>Math.abs(tuk[i])>1e-9).map(i=>({k:stokK(i),m:tuk[i]})).filter(x=>x.k).sort((a,b)=>a.k.ad.localeCompare(b.k.ad,'tr'));
+  return `<div class="row wr" style="margin-bottom:14px;gap:10px"><label><small class="muted">Tarih</small><br><input type="date" value="${d}" max="${gun()}" onchange="A.skTarih(this.value)"></label></div>
+  <div class="cols2"><div class="card box"><h3>Günün tüketimi</h3>${tukL.length?`<table class="tbl"><tr><th>Malzeme</th><th>Kullanılan</th><th>Maliyet</th></tr>${tukL.map(x=>`<tr><td>${esc(x.k.ad)}</td><td>${sFmt(x.m,x.k.birim)}</td><td>${x.k.fiyat?tl(x.m*x.k.fiyat):'—'}</td></tr>`).join('')}</table>`:'<div class="empty">Bu gün tüketim yok</div>'}</div>
+  <div class="card box"><h3>Hareketler (${l.length})</h3>${l.length?`<table class="tbl"><tr><th>Saat</th><th>İşlem</th><th>Kim / nereden</th><th>Malzemeler</th></tr>${l.slice(0,300).map(h=>`<tr><td>${saat(h.t)}</td><td>${skTurAd[h.tur]||esc(h.tur)}</td><td>${esc(h.kim||'')}${h.ref!==''&&h.ref!=null?' · '+esc(typeof h.ref==='number'?masaAd(h.ref):h.ref):''}</td><td style="font-size:13px">${h.satirlar.map(x=>{const k=stokK(x.s);return `${esc(x.ad)} <b style="color:${x.m<0?'#C8361B':'#0A7F6A'}">${x.m>0?'+':''}${k?sFmt(x.m,k.birim):x.m}</b>`}).join(', ')}${h.tutar?` · ${tl(h.tutar)}`:''}</td></tr>`).join('')}</table>`:'<div class="empty">Hareket yok</div>'}</div></div>`}
+
+/* ---- malzemeler (yönetici) ---- */
+function skKalemHTML(){const l=stokKalemler();
+  return `<div class="card box"><div class="row wr" style="margin-bottom:10px"><h3 style="margin:0">Malzemeler (${l.length})</h3><div class="sp"></div>${!l.length?`<button class="btn o sm" onclick="A.skTaslak()">Menüden taslak oluştur</button>`:''}<button class="btn o sm" onclick="A.skIcecek()">İçecekleri bağla</button><button class="btn sm" onclick="A.skKalemEkle()">+ Malzeme</button></div>
+  ${l.length?`<table class="tbl"><tr><th>Ad</th><th style="width:150px">Birim</th><th style="width:170px">Kritik seviye</th><th>Birim maliyet</th><th style="width:60px"></th></tr>
+  ${l.map(k=>{const u=SB[k.birim]||SB.adet;return `<tr><td><input value="${esc(k.ad)}" onchange="A.skKalemSet('${k.id}','ad',this.value)"></td>
+   <td><select onchange="A.skKalemSet('${k.id}','birim',this.value)">${Object.keys(SB).map(b=>`<option value="${b}" ${k.birim===b?'selected':''}>${{adet:'Adet',gr:'Gram (kg)',ml:'Mililitre (lt)'}[b]}</option>`).join('')}</select></td>
+   <td><div class="row" style="gap:6px"><input inputmode="decimal" value="${k.kritik>0?sBuyuk(k.kritik,k.birim):''}" onchange="A.skKalemSet('${k.id}','kritik',this.value)" style="max-width:100px"><span class="muted">${u.b}</span></div></td>
+   <td><div class="row" style="gap:6px"><input inputmode="decimal" value="${k.fiyat>0?Math.round(k.fiyat*u.k*100)/100:''}" onchange="A.skKalemSet('${k.id}','fiyat',this.value)" style="max-width:100px"><span class="muted">₺/${u.fb}</span></div></td>
+   <td><button class="btn d sm" onclick="A.skKalemSil('${k.id}')">×</button></td></tr>`}).join('')}</table>`:skBosHTML()}
+  <p class="muted" style="margin-top:10px">Kritik seviyenin altına inen malzeme kasada ve yönetim sayfasında uyarı verir. Birim maliyet mal kabulde tutar girilince kendiliğinden güncellenir.</p></div>`}
+
+/* ---- reçeteler (yönetici) ---- */
+const skSatirlar=(tip,key)=>((receteVeri()[tip]||{})[key])||[];
+const skMaliyet=l=>l.reduce((s,x)=>{const k=stokK(x.s);return s+(k&&+x.m>0?(+x.m)*(k.fiyat||0):0)},0);
+const skSecGruplari=u=>(u.gruplar||[]).map(grup).filter(Boolean);
+function skUrunTam(u){const l=skSatirlar('urun',u.id);if(!l.length)return false;if(l.some(x=>!(+x.m>0)||!stokK(x.s)))return false;return true}
+const skSecenekAdlari=()=>[...new Set(secLib().flatMap(g=>g.ops.map(o=>o.ad)))];
+function skSatirEditor(tip,key){const l=skSatirlar(tip,key),ks=stokKalemler(),kj=jsq(key);
+  return `<table class="tbl"><tr><th>Malzeme</th><th style="width:130px">Miktar</th><th style="width:44px"></th></tr>${l.map((x,i)=>{const k=stokK(x.s);return `<tr><td><select style="width:100%;min-width:140px" onchange="A.skRSet('${tip}','${kj}',${i},'s',this.value)"><option value="">Seçin…</option>${ks.map(y=>`<option value="${y.id}" ${y.id===x.s?'selected':''}>${esc(y.ad)}</option>`).join('')}</select>${x.s&&!k?'<div class="muted" style="color:#C8361B">Malzeme silinmiş</div>':''}</td>
+   <td><div class="row" style="gap:6px"><input inputmode="decimal" value="${x.m??''}" placeholder="gir" onchange="A.skRSet('${tip}','${kj}',${i},'m',this.value)" style="max-width:72px;${+x.m>0?'':'border-color:#F0A08A'}"><span class="muted">${k?(SB[k.birim]||SB.adet).kc:''}</span></div></td>
+   <td><button class="btn d sm" onclick="A.skRSil('${tip}','${kj}',${i})">×</button></td></tr>`}).join('')}</table>
+   <button class="btn o sm" style="margin-top:8px" onclick="A.skREkle('${tip}','${kj}')">+ Malzeme</button>`}
+function skReceteHTML(){if(!stokKalemler().length)return skBosHTML();const us=tumUrunler().filter(u=>u.aktif!==false),kl=[...new Set(us.map(u=>u.kat||'Diğer'))];
+  if(S.sRecTip==='sec'){const ad=S.sRecSec&&skSecenekAdlari().includes(S.sRecSec)?S.sRecSec:null;
+    const liste=skSecenekAdlari().map(a=>{const l=skSatirlar('secenek',a),tam=l.length&&l.every(x=>+x.m>0&&stokK(x.s));return `<button class="ml ${ad===a?'on':''}" onclick="A.skRSecSec('${jsq(a)}')"><span style="flex:1"><b>${esc(a)}</b><small>${l.length?(tam?'Tamam · +'+tl(skMaliyet(l)):'Gramaj eksik'):'Malzeme eklemez'}</small></span>${l.length?(tam?'✓':'<b style="color:#D6571F">!</b>'):''}</button>`}).join('');
+    return `${skRecSeg()}<div class="mn"><div class="card box" style="padding:12px 14px"><p class="muted" style="margin:4px 4px 10px">Seçenek seçilince eklenen malzeme. Ör. karışıkta "Kars Kaşarı" seçilirse kaç gram Kars kaşarı düşsün.</p>${liste}</div>
+     <div class="card box panel">${ad?`<h3>${esc(ad)}</h3>${skSatirEditor('secenek',ad)}`:'<div class="empty">Soldan bir seçenek seçin</div>'}</div></div>`}
+  const sel=urun(S.sRecUrun);
+  const liste=kl.map(k=>`<div class="sub">${esc(k)}</div>${us.filter(u=>(u.kat||'Diğer')===k).map(u=>{const l=skSatirlar('urun',u.id),tam=skUrunTam(u),m=skMaliyet(l),pz=skSecGruplari(u).some(g=>g.ops.some(o=>skSatirlar('secenek',o.ad).length));
+    return `<button class="ml ${S.sRecUrun===u.id?'on':''}" onclick="A.skRUrun('${u.id}')"><span style="flex:1"><b>${esc(u.ad)}</b><small>${!l.length?'Reçete yok':tam?(skFiyatsiz(l)?'Tamam · maliyet için alış fiyatı eksik':`Maliyet ${tl(m)}${pz?' + seçenek':''} · kâr %${u.fiyat>0?Math.round((u.fiyat-m)/u.fiyat*100):0}`):'Gramaj eksik'}</small></span>${tam?'✓':`<b style="color:#D6571F">!</b>`}</button>`}).join('')}`).join('');
+  let ed='<div class="empty">Soldan bir ürün seçin</div>';
+  if(sel){const l=skSatirlar('urun',sel.id),m=skMaliyet(l),gs=skSecGruplari(sel).filter(g=>g.ops.some(o=>skSatirlar('secenek',o.ad).length));
+    ed=`<h3>${esc(sel.ad)}</h3><div class="muted" style="margin-bottom:10px">Satış ${tl(sel.fiyat)} · ${skMaliyetMetin(l,sel.fiyat)}${gs.length?' (seçenek hariç)':''}</div>${skSatirEditor('urun',sel.id)}
+     ${gs.length?`<div class="sub" style="margin-top:14px">Seçime göre eklenen</div>${gs.map(g=>`<div class="muted">${esc(g.ad)}: ${g.ops.map(o=>{const ol=skSatirlar('secenek',o.ad);return ol.length?`${esc(o.ad)} +${tl(skMaliyet(ol))}`:''}).filter(Boolean).join(' · ')}</div>`).join('')}`:''}`}
+  const hg=receteVeri().hizli||{};
+  return `${skRecSeg()}<div class="card box" style="margin-bottom:14px"><div class="row wr" style="margin-bottom:6px"><h3 style="margin:0">Hızlı gramaj</h3><span class="muted" style="margin-left:10px">Taslaktan gelen satırların hepsine birden uygulanır; tek tek değiştirdiklerin de güncellenir.</span></div>
+   <div class="row wr" style="gap:12px">${HIZLI_GRAM.map(([r,a,b])=>`<label style="min-width:150px"><small class="muted">${a}</small><div class="row" style="gap:6px"><input inputmode="decimal" value="${hg[r]??''}" onchange="A.skHizli('${r}',this.value)" style="max-width:90px"><span class="muted">${b}</span></div></label>`).join('')}</div></div>
+   <div class="mn"><div class="card box" style="padding:12px 14px">${liste}</div><div class="card box panel">${ed}</div></div>`}
+const skRecSeg=()=>`<div class="seg" style="margin-bottom:14px;max-width:420px"><button class="${S.sRecTip!=='sec'?'on':''}" onclick="S.sRecTip='urun';render()">Ürün reçeteleri</button><button class="${S.sRecTip==='sec'?'on':''}" onclick="S.sRecTip='sec';render()">Seçenek reçeteleri</button></div>`;
+
+/* ---- eylemler ---- */
+async function skStokMut(fn){return guard(B.mutate('stok',st=>{st=st||{kalemler:{}};st.kalemler=st.kalemler||{};fn(st);return st}))}
+async function skRecMut(fn){return guard(B.mutate('recete',r=>{r=r||{urun:{},secenek:{}};r.urun=r.urun||{};r.secenek=r.secenek||{};fn(r);return r}))}
+const skBulAd=(st,ad)=>Object.values(st.kalemler).find(k=>sNorm(k.ad)===sNorm(ad));
+function skKalemOlustur(st,ad,birim){const v=skBulAd(st,ad);if(v)return v.id;const id='s_'+uid();st.kalemler[id]={id,ad,birim,miktar:0,kritik:0,fiyat:0};return id}
+
+const STOK_EYLEM={
+  skSek(k){S.stokSek=k;render()},
+  async skTarih(d){if(!d)return;S.stokTarih=d;S.stokGecmis=d===gun()?null:await B.prefix('stokh:'+d+':');render()},
+  /* mal kabul */
+  skKSet(i,f,v){const x=S.sKabul[i];if(!x)return;x[f]=v;if(f==='s'||f==='u')render();else if(f==='tutar'){const t=$('#skTop'),top=S.sKabul.reduce((s,y)=>s+(tnum(y.tutar)||0),0);if(t)t.textContent=top?'Toplam '+tl(top):''}},
+  skKEkle(){S.sKabul.push(skYeniSatir());render()},
+  skKSil(i){S.sKabul.splice(i,1);render()},
+  async skKaydet(){const L=[];for(const x of S.sKabul){if(!x.s&&!x.mk)continue;const k=stokK(x.s),m=tnum(x.mk);if(!k)return toast('Malzeme seçilmemiş satır var');if(!(m>0))return toast(k.ad+' için miktar girin');
+      const u=SB[k.birim]||SB.adet,base=x.u==='k'?m:m*u.k,t=tnum(x.tutar);L.push({s:k.id,ad:k.ad,m:sYuv(base),tutar:t>0?t:0})}
+    if(!L.length)return toast('Eklenecek satır yok');
+    await skStokMut(st=>{for(const x of L){const k=st.kalemler[x.s];if(!k)continue;const eski=Math.max(0,k.miktar||0);
+      if(x.tutar>0){const bf=x.tutar/x.m;k.fiyat=eski>0&&k.fiyat>0?(eski*k.fiyat+x.m*bf)/(eski+x.m):bf}k.miktar=sYuv((k.miktar||0)+x.m)}});
+    const top=L.reduce((s,x)=>s+x.tutar,0);
+    await guard(B.mutate('stokh:'+gun()+':'+uid(),()=>({tur:'giris',t:Date.now(),kim:S.user.ad,ref:(S.sKabulNot||'').trim(),satirlar:L.map(x=>({s:x.s,ad:x.ad,m:x.m})),tutar:top||undefined})));
+    S.sKabul=null;S.sKabulNot='';render();toast(L.length+' kalem stoğa eklendi')},
+  /* sayım */
+  skSay(id,v){S.sSayim=S.sSayim||{};S.sSayim[id]=v;const k=stokK(id),c=$('#skf_'+id);if(k&&c){const f=v!==''&&v!=null?tnum(v)*(SB[k.birim]||SB.adet).k-(k.miktar||0):null;c.innerHTML=skFarkHTML(k,f)}},
+  async skSayimKaydet(){const S2=S.sSayim||{},deg=[];for(const id in S2){const v=S2[id];if(v===''||v==null)continue;const k=stokK(id),n=tnum(v);if(!k||!isFinite(n))continue;
+      const yeni=sYuv(n*(SB[k.birim]||SB.adet).k),f=sYuv(yeni-(k.miktar||0));deg.push({k,yeni,f})}
+    if(!deg.length)return toast('Sayılan miktar girilmedi');
+    const fire=deg.reduce((s,x)=>s+(x.f<0?-x.f*(x.k.fiyat||0):0),0);
+    if(!await ask(`${deg.length} malzemenin miktarı sayılan değere çekilecek.${fire>0?`\n\nEksik çıkanların maliyeti (fire): ${tl(fire)}`:''}`))return;
+    await skStokMut(st=>{for(const x of deg){const k=st.kalemler[x.k.id];if(k)k.miktar=x.yeni}});
+    const sat=deg.filter(x=>x.f).map(x=>({s:x.k.id,ad:x.k.ad,m:x.f}));
+    if(sat.length)await guard(B.mutate('stokh:'+gun()+':'+uid(),()=>({tur:'sayim',t:Date.now(),kim:S.user.ad,ref:'',satirlar:sat,tutar:fire||undefined})));
+    S.sSayim={};render();toast('Sayım kaydedildi')},
+  /* malzemeler */
+  async skKalemEkle(){const ad=await ask('Malzeme adı (ör. Tost ekmeği):','');if(!ad||!ad.trim())return;const b=/ekmek|şişe|kutu|adet/i.test(ad)?'adet':'gr';
+    await skStokMut(st=>{skKalemOlustur(st,ad.trim(),b)});S.stokSek='kalem';render();toast('Eklendi; birimini ve kritik seviyesini kontrol edin')},
+  async skKalemSet(id,f,v){await skStokMut(st=>{const k=st.kalemler[id];if(!k)return;const u=SB[k.birim]||SB.adet;
+    if(f==='ad'){const a=String(v).trim();if(a)k.ad=a}else if(f==='birim'){if(SB[v])k.birim=v}else if(f==='kritik'){const n=tnum(v);k.kritik=n>0?sYuv(n*u.k):0}else if(f==='fiyat'){const n=tnum(v);k.fiyat=n>0?n/u.k:0}})},
+  async skKalemSil(id){const k=stokK(id);if(!k||!await ask(`"${k.ad}" silinsin mi? Reçetelerdeki satırları da kaldırılır.`))return;
+    await skStokMut(st=>{delete st.kalemler[id]});await skRecMut(r=>{for(const t of ['urun','secenek'])for(const key in r[t])r[t][key]=r[t][key].filter(x=>x.s!==id)})},
+  /* reçete */
+  skRUrun(id){S.sRecUrun=id;render()},
+  skRSecSec(a){S.sRecSec=a;render()},
+  async skREkle(t,key){await skRecMut(r=>{(r[t][key]=r[t][key]||[]).push({s:'',m:null})})},
+  async skRSil(t,key,i){await skRecMut(r=>{const l=r[t][key];if(l){l.splice(i,1);if(!l.length)delete r[t][key]}})},
+  async skRSet(t,key,i,f,v){await skRecMut(r=>{const x=(r[t][key]||[])[i];if(!x)return;if(f==='m'){const n=tnum(v);x.m=n>0?n:null}else x.s=v})},
+  async skHizli(rol,v){const n=tnum(v),m=n>0?n:null;await skRecMut(r=>{r.hizli=r.hizli||{};if(m==null)delete r.hizli[rol];else r.hizli[rol]=m;for(const t of ['urun','secenek'])for(const key in r[t])for(const x of r[t][key])if(x.r===rol)x.m=m});toast('Uygulandı')},
+  /* taslaklar */
+  async skTaslak(){if(!await ask('Menüdeki ürünlere göre malzeme listesi ve reçete taslağı oluşturulsun mu?\n\nVar olan malzeme ve reçeteler silinmez; sadece eksikler eklenir. Gramajları sonra "Hızlı gramaj"dan girersin.'))return;
+    const ids={};await skStokMut(st=>{ids.ekmek=skKalemOlustur(st,'Tost Ekmeği','adet');STOK_TASLAK_ET.forEach(a=>ids[a]=skKalemOlustur(st,a,'gr'));PEYNIRLER.forEach(a=>ids[a]=skKalemOlustur(st,a,'gr'));
+      ids.aci=skKalemOlustur(st,'Acı Salça','gr');ids.tatli=skKalemOlustur(st,'Tatlı Salça','gr');ids.domates=skKalemOlustur(st,'Domates','gr');ids.patates=skKalemOlustur(st,'Patates','gr');ids.sogan=skKalemOlustur(st,'Soğan Halkası','gr')});
+    const peynirId=ad=>{const a=sNorm(ad);const p=PEYNIRLER.find(x=>sNorm(x)===a||sNorm(x).startsWith(a)||a.startsWith(sNorm(x)));return p?ids[p]:null};
+    const etId=ad=>{const a=sNorm(ad);const e=STOK_TASLAK_ET.find(x=>a.startsWith(sNorm(x)));return e?ids[e]:null};
+    await skRecMut(r=>{const h=r.hizli||{},S_=(s,rol)=>({s,m:rol&&h[rol]!=null?h[rol]:null,r:rol||undefined});
+      for(const u of tumUrunler()){if(r.urun[u.id]&&r.urun[u.id].length)continue;let l=null;const kat=u.kat||'';
+        if(kat==='Et Tostları'){const e=etId(u.ad);if(e)l=[S_(ids.ekmek,'ekmek'),S_(e,'et_tost')]}
+        else if(kat==='Peynirli Tostlar'){const p=peynirId(u.ad.replace(/ Tost$/,''));if(p)l=[S_(ids.ekmek,'ekmek'),S_(p,'peynir_tost')]}
+        else if(kat==='Karışık Tostlar'){const e=etId(u.ad);if(e)l=[S_(ids.ekmek,'ekmek'),S_(e,'et_karisik')]}
+        else if(kat==='Special')l=[S_(ids.ekmek,'ekmek'),S_(ids['İsli Kuru Et']),S_(ids['Osmanlı Sucuk']),S_(ids['Dana Kavurma']),S_(ids['İsli Çerkez Peyniri']),S_(ids['Kelle Peyniri']),S_(ids.domates)];
+        else if(/patates/i.test(u.ad))l=[S_(ids.patates)];else if(/soğan/i.test(u.ad))l=[S_(ids.sogan)];
+        if(l)r.urun[u.id]=l}
+      PEYNIRLER.forEach(p=>{if(!r.secenek[p])r.secenek[p]=[S_(ids[p],'peynir_secenek')]});
+      if(!r.secenek['Acı salça'])r.secenek['Acı salça']=[S_(ids.aci,'salca')];if(!r.secenek['Tatlı salça'])r.secenek['Tatlı salça']=[S_(ids.tatli,'salca')]});
+    S.stokSek='recete';S.sRecTip='urun';render();toast('Taslak hazır. Şimdi "Hızlı gramaj"ı doldurun.')},
+  async skIcecek(){const ic=tumUrunler().filter(u=>u.aktif!==false&&!mutfakMi(u.id));if(!ic.length)return toast('Mutfağa gitmeyen (içecek) ürün yok');
+    if(!await ask(`${ic.length} içecek stokta adetle takip edilecek (her satış 1 adet düşer). Devam edilsin mi?`))return;const ids={};
+    await skStokMut(st=>{for(const u of ic)ids[u.id]=skKalemOlustur(st,u.ad,'adet')});
+    await skRecMut(r=>{for(const u of ic)if(!r.urun[u.id]||!r.urun[u.id].length)r.urun[u.id]=[{s:ids[u.id],m:1}]});toast('İçecekler bağlandı')}
+};
+
+ICO.stok='<path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>';
+HIC.stok='<path d="M32 8l22 12v24L32 56 10 44V20z" fill="url(#hg)"/><path d="M10 20l22 12 22-12" stroke="#F8EFE8" stroke-width="3.5" fill="none" stroke-linejoin="round"/><path d="M32 32v24" stroke="#F8EFE8" stroke-width="3.5"/><path d="M21 14l22 12" stroke="#F1DFD0" stroke-width="3" opacity=".8"/>';
+
+modul({ad:'stok',eylemler:STOK_EYLEM,
+  sekmeler:[{k:'stok',ad:'Stok',i:'stok',hic:'stok',roller:['kasa','yonetici'],rozet:()=>stokAzalan().length||'',html:stokHTML}],
+  olaylar:{
+    async siparis(d){const {need}=stokIhtiyac(d.kalemler);await stokUygula(need,-1,'satis',d.masa)},
+    async iptal(d){const {need}=stokIhtiyac(d.kalemler);await stokUygula(need,1,'iptal',d.masa)},
+    paketOnay:stokPaket,paketTeslim:stokPaket},
+  bildirimler(){if(S.mode==='garson')return [];const az=stokAzalan();if(!az.length)return [];
+    return [{r:`<span class="plr" style="width:46px;height:46px;background:linear-gradient(135deg,#FF7B4F,#C8361B);font-size:15px">S</span>`,t:`Stok azaldı (${az.length})`,s:az.slice(0,3).map(k=>`${esc(k.ad)} ${sFmt(k.miktar,k.birim)}`).join(' · ')+(az.length>3?' …':''),go:"A.tab('stok');A.skSek('durum')"}]},
+  baslat(){listeners.push(()=>{if(!S.user||S.mode==='garson'||S.ekran==='musteri'){stokOnceAz=null;return}const az=stokAzalan().map(k=>k.id);
+    if(stokOnceAz===null){stokOnceAz=new Set(az);return}const yeni=az.filter(i=>!stokOnceAz.has(i));stokOnceAz=new Set(az);
+    if(yeni.length){toast('Stok azaldı: '+yeni.map(i=>stokK(i).ad).join(', '));beep()}})}
+});
 /* ================= eylemler ================= */
 async function duzenKaydet(fn){await guard(B.mutate('duzen',d=>{d=d||varsayilanDuzen();d.objeler=d.objeler||[];fn(d);return d}))}
 const sepetEkle=(it)=>{const s=S.sepet.find(x=>x.uid===it.uid&&!x.not&&!it.not&&secImza(x.sec)===secImza(it.sec)&&x.fiyat===it.fiyat);if(s)s.adet+=it.adet;else S.sepet.push(it)};
@@ -1288,12 +1516,13 @@ const A={
   async pKaldir(id){await guard(B.mutate('online:'+id,()=>undefined))},
   async pOnay(id){const o=cache['online:'+id];if(!o)return;const P=PLAT[o.platform]||{};if(!await tgoBildir(o,'kabul'))return;
     await guard(B.mutate('online:'+id,x=>{if(x){x.durum='hazirlaniyor';x.onay=Date.now();x.onaylayan=S.user.ad}return x}));
-    const fid=uid();await guard(B.mutate('fis:'+fid,()=>({id:fid,masa:o.no,etiket:(P.kisa||'PAKET')+' #'+o.no,paket:true,kalemler:o.kalemler.filter(k=>!k.uid||mutfakMi(k.uid)).map(k=>({ad:k.ad,adet:k.adet,not:k.not||'',sec:k.sec||[]})),garson:P.ad||'Paket',t:Date.now()})));toast('Onaylandı, mutfak fişi gönderildi')},
+    const fid=uid();await guard(B.mutate('fis:'+fid,()=>({id:fid,masa:o.no,etiket:(P.kisa||'PAKET')+' #'+o.no,paket:true,kalemler:o.kalemler.filter(k=>!k.uid||mutfakMi(k.uid)).map(k=>({ad:k.ad,adet:k.adet,not:k.not||'',sec:k.sec||[]})),garson:P.ad||'Paket',t:Date.now()})));olay('paketOnay',{id:o.id||id,masa:(P.kisa||'PAKET')+' #'+o.no,kalemler:o.kalemler.map(k=>({uid:k.uid,ad:k.ad,adet:k.adet,sec:k.sec||[]})),kim:S.user.ad});toast('Onaylandı, mutfak fişi gönderildi')},
   async pRed(id){const o=cache['online:'+id];if(!o||!await ask(`#${o.no} siparişi reddedilsin mi?${o.kaynak==='tgo'?' (Trendyol\'a "mağaza siparişi hazırlayamıyor" diye bildirilir)':''}`))return;if(!await tgoBildir(o,'red',{neden:623}))return;await guard(B.mutate('online:'+id,()=>undefined));toast('Sipariş reddedildi')},
   pYaz(id){const o=cache['online:'+id];if(o)bas(paketSatir(o),paketFisHTML(o))},
   async pYola(id){const o=cache['online:'+id];if(!o)return;if(!await tgoBildir(o,'hazir'))return;if(o.teslimat!=='GO')bas(paketSatir(o),paketFisHTML(o));await guard(B.mutate('online:'+id,x=>{if(x)x.durum='yolda';return x}))},
   async pTeslim(id){const o=cache['online:'+id];if(!o)return;if(!await tgoBildir(o,'teslim'))return;const sid=o.kaynak==='tgo'?'tgo-'+(o.siparisNo||o.no):uid(),P=PLAT[o.platform]||{};
     await guard(B.mutate('satis:'+gun()+':'+sid,()=>({id:sid,masa:(P.kisa||'PAKET')+' #'+o.no,kanal:o.platform,kalemler:o.kalemler.map(k=>({ad:k.ad,adet:k.adet,fiyat:k.fiyat,sec:k.sec||[]})),ara:o.toplam,indirim:0,toplam:o.toplam,odeme:{online:'Online',nakit:'Nakit',kart:'Kart'}[o.odeme]||'Online',kasiyer:S.user.ad,t:Date.now()})));
+    olay('paketTeslim',{id:o.id||id,masa:(P.kisa||'PAKET')+' #'+o.no,kalemler:o.kalemler.map(k=>({uid:k.uid,ad:k.ad,adet:k.adet,sec:k.sec||[]})),kim:S.user.ad});
     await guard(B.mutate('online:'+id,()=>undefined));toast('Teslim edildi, satışa yazıldı')},
   async pTest(p){const us=urunler().filter(u=>u.fiyat>0);if(!us.length)return;const ks=[];const n=1+Math.floor(Math.random()*3);
     for(let i=0;i<n;i++){const u=us[Math.floor(Math.random()*us.length)];const gs=(u.gruplar||[]).map(grup).filter(g=>g&&!g.kosul);ks.push({uid:u.id,ad:u.ad,adet:1+Math.floor(Math.random()*2),fiyat:+u.fiyat,sec:gs.map(g=>({g:g.ad,o:g.ops[0].ad}))})}
@@ -1336,6 +1565,7 @@ const A={
     try{await B.mutate('masa:'+n,m=>{m=m||{kalemler:[],acilis:Date.now()};if(!m.kalemler.length)m.acilis=Date.now();
         for(const s of sep){const k=m.kalemler.find(x=>x.uid===s.uid&&!x.not&&!s.not&&x.fiyat===s.fiyat&&secImza(x.sec)===secImza(s.sec));
           if(k)k.adet+=s.adet;else m.kalemler.push({id:uid(),uid:s.uid,ad:s.ad,fiyat:s.fiyat,adet:s.adet,not:s.not||'',sec:s.sec||[],garson:S.user.ad,t:Date.now()})}return m});
+      olay('siparis',{masa:n,kalemler:sep.map(s=>({uid:s.uid,ad:s.ad,adet:s.adet,sec:s.sec||[]})),kim:S.user.ad});
       const mut=sep.filter(s=>mutfakMi(s.uid));
       if(fisli&&mut.length){const id=uid();await B.mutate('fis:'+id,()=>({id,masa:n,kalemler:mut.map(s=>({ad:s.ad,adet:s.adet,not:s.not,sec:s.sec||[]})),garson:S.user.ad,t:Date.now()}))}
       toast(fisli&&mut.length?'Sipariş mutfağa gönderildi':'Masaya eklendi');
@@ -1344,7 +1574,7 @@ const A={
   async azalt(id){const n=S.masa,m0=masa(n),k0=m0&&m0.kalemler.find(x=>x.id===id);if(!k0)return;
     if(S.mode==='garson'&&!await ask(`${k0.ad} · 1 adet iptal edilsin mi?`))return;let ip=null;
     await guard(B.mutate('masa:'+n,m=>{if(!m)return m;const k=m.kalemler.find(x=>x.id===id);if(!k)return m;k.adet--;ip={ad:k.ad,fiyat:k.fiyat,uid:k.uid,not:k.not,sec:k.sec||[]};if(k.adet<=0)m.kalemler=m.kalemler.filter(x=>x.id!==id);return m.kalemler.length?m:undefined}));
-    if(!ip)return;await guard(B.mutate('iptal:'+gun()+':'+uid(),()=>({ad:ip.ad,fiyat:ip.fiyat,masa:n,kim:S.user.ad,t:Date.now()})));
+    if(!ip)return;olay('iptal',{masa:n,kalemler:[{uid:ip.uid,ad:ip.ad,adet:1,sec:ip.sec}],kim:S.user.ad});await guard(B.mutate('iptal:'+gun()+':'+uid(),()=>({ad:ip.ad,fiyat:ip.fiyat,masa:n,kim:S.user.ad,t:Date.now()})));
     if(mutfakMi(ip.uid)){const fid=uid();await guard(B.mutate('fis:'+fid,()=>({id:fid,masa:n,iptal:true,kalemler:[{ad:ip.ad,adet:1,not:ip.not||'',sec:ip.sec}],garson:S.user.ad,t:Date.now()})))}
     if(!masa(n)&&S.modal==='gmasa')S.modal=null;toast(ip.ad+' iptal edildi')},
   async arttir(id){const m=masa(S.masa),k=m&&m.kalemler.find(x=>x.id===id);if(!k)return;
@@ -1497,7 +1727,7 @@ const A={
   cfgKaydet(){const url=$('#cfgu').value.trim(),key=$('#cfgk').value.trim();if(!/^https:\/\/.+/.test(url)||key.length<20)return toast('URL ve anahtarı kontrol edin');LS.set('tma_cfg',{url,key});location.reload()},
   async cfgSil(){if(await ask('Bulut bağlantısı kaldırılsın mı? (Buluttaki veri silinmez)')){LS.set('tma_cfg',null);location.reload()}}
 };
-modulleriBagla();
+modulleriBagla();modulleriBaslat();
 
 /* ================= kroki sürükle / boyutlandır ================= */
 document.addEventListener('pointerdown',e=>{const plan=e.target.closest('#kplan');if(!plan)return;const el=e.target.closest('[data-k]');if(!el)return;e.preventDefault();
