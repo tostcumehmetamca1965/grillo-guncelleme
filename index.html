@@ -275,7 +275,7 @@ svg.i{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.9;stro
 .mali td{padding:9px 14px}.mali tr.h td{font-weight:700;background:var(--soft)}.mali tr.t td{font-weight:700;border-top:2px solid #E8E2DC}.mali td.in{padding-left:30px}
 .mali tr.son td{font-weight:800;font-size:18px;background:#EAF8F1}.mali tr.son.z td{background:#FBF6F1}
 .bar{height:9px;border-radius:6px;background:var(--grad)}
-.mn{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:18px;align-items:start}@media(max-width:1000px){.mn{grid-template-columns:1fr}}
+.mn{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:18px;align-items:start}.mn-rec{grid-template-columns:minmax(0,1fr) minmax(480px,1.1fr)}@media(max-width:1000px){.mn{grid-template-columns:1fr}}
 .ml{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:14px;text-align:left;width:100%}
 .ml:hover{background:var(--soft)}.ml.on{background:#FCF8F5;outline:1.5px solid #F3C6B5}
 .ml .ini{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;color:#fff;font-weight:800;background:linear-gradient(135deg,var(--c1),var(--c2));flex:none}
@@ -1281,13 +1281,19 @@ const sBuyuk=(m,b)=>(m||0)/((SB[b]||SB.adet).k);
 const sFmt=(m,b)=>{const u=SB[b]||SB.adet;if(u.k>1&&m&&Math.abs(m)<u.k)return (+m).toLocaleString('tr-TR',{maximumFractionDigits:0})+' '+u.kc;return sBuyuk(m,b).toLocaleString('tr-TR',{maximumFractionDigits:u.k>1?2:1})+' '+u.b};
 const sKucukFmt=(m,b)=>(m==null||m==='')?'—':(+m).toLocaleString('tr-TR',{maximumFractionDigits:2})+' '+(SB[b]||SB.adet).kc;
 const sFiyatFmt=k=>k.fiyat>0?tl(k.fiyat*(SB[k.birim]||SB.adet).k)+'/'+(SB[k.birim]||SB.adet).fb:'—';
+/* kullanım birimi: k.kb={ad:'dilim',oran:7} → 1 büyük birim (adet/kg/lt) = oran kullanım birimi */
+const skKb=k=>k&&k.kb&&k.kb.ad&&+k.kb.oran>0?k.kb:null;
+const skSatirBirim=(x,k)=>x.u||(skKb(k)?'kb':'k');
+const sBaz=(x,k)=>{if(!k||!(+x.m>0))return 0;const kb=skKb(k);return skSatirBirim(x,k)==='kb'&&kb?(+x.m)*((SB[k.birim]||SB.adet).k/(+kb.oran)):(+x.m)};
+const skBirimAd=(x,k)=>skSatirBirim(x,k)==='kb'&&skKb(k)?skKb(k).ad:(SB[k.birim]||SB.adet).kc;
+const sKbFmt=k=>{const kb=skKb(k);if(!kb)return '';const v=sBuyuk(k.miktar,k.birim)*kb.oran;return ' <span class="muted">('+v.toLocaleString('tr-TR',{maximumFractionDigits:1})+' '+esc(kb.ad)+')</span>'};
 const stokAzalan=()=>stokKalemler().filter(k=>k.kritik>0&&(k.miktar||0)<=k.kritik);
 const stokYonetici=()=>S.mode==='yonetici'||B.bulut;
 const urunBul=k=>(k.uid&&urun(k.uid))||tumUrunler().find(u=>sNorm(u.ad)===sNorm(k.ad));
 
 /* reçeteden ihtiyaç: {stokId: miktar} */
 function stokIhtiyac(ks){const R=receteVeri(),need={},eksik=[];
-  for(const k of ks||[]){const u=urunBul(k);let var_=false;const ekle=l=>{for(const x of l||[])if(+x.m>0&&stokK(x.s)){need[x.s]=(need[x.s]||0)+(+x.m)*(+k.adet||1);var_=true}};
+  for(const k of ks||[]){const u=urunBul(k);let var_=false;const ekle=l=>{for(const x of l||[]){const sk=stokK(x.s);if(+x.m>0&&sk){need[x.s]=(need[x.s]||0)+sBaz(x,sk)*(+k.adet||1);var_=true}}};
     if(u)ekle((R.urun||{})[u.id]);for(const sc of k.sec||[])ekle((R.secenek||{})[sc.o]);if(!var_)eksik.push(k.ad)}
   return {need,eksik}}
 /* stok değiştir + hareket yaz. kontrol(st) false dönerse hiçbir şey yapılmaz (ör. paket zaten düşülmüş) */
@@ -1319,7 +1325,7 @@ function skDurumHTML(){const l=stokKalemler();if(!l.length)return skBosHTML();co
   return `<div class="stats" style="margin-bottom:14px"><div class="stat"><small>Malzeme</small><b>${l.length}</b></div><div class="stat ${az.length?'hi':''}"><small>Azalan</small><b>${az.length}</b></div><div class="stat"><small>Stok değeri</small><b>${tl(deger)}</b></div><div class="stat"><small>Reçetesi eksik ürün</small><b>${eksikRecete}</b></div></div>
   ${az.length?`<div class="banner" style="margin-bottom:14px;border-radius:14px">Azalan: ${az.map(k=>`<b>${esc(k.ad)}</b> (${sFmt(k.miktar,k.birim)})`).join(' · ')}</div>`:''}
   <div class="card box"><table class="tbl"><tr><th>Malzeme</th><th>Mevcut</th><th>Kritik seviye</th><th>Birim maliyet</th><th>Değer</th></tr>
-  ${l.map(k=>{const azm=k.kritik>0&&(k.miktar||0)<=k.kritik;return `<tr style="${azm?'background:#FDECE7':''}"><td><b>${esc(k.ad)}</b></td><td style="${(k.miktar||0)<0||azm?'color:#C8361B;font-weight:700':''}">${sFmt(k.miktar,k.birim)}</td><td>${k.kritik>0?sFmt(k.kritik,k.birim):'<span class="muted">—</span>'}</td><td>${sFiyatFmt(k)}</td><td>${tl(Math.max(0,k.miktar||0)*(k.fiyat||0))}</td></tr>`}).join('')}</table></div>`}
+  ${l.map(k=>{const azm=k.kritik>0&&(k.miktar||0)<=k.kritik;return `<tr style="${azm?'background:#FDECE7':''}"><td><b>${esc(k.ad)}</b></td><td style="${(k.miktar||0)<0||azm?'color:#C8361B;font-weight:700':''}">${sFmt(k.miktar,k.birim)}${sKbFmt(k)}</td><td>${k.kritik>0?sFmt(k.kritik,k.birim):'<span class="muted">—</span>'}</td><td>${sFiyatFmt(k)}</td><td>${tl(Math.max(0,k.miktar||0)*(k.fiyat||0))}</td></tr>`}).join('')}</table></div>`}
 
 /* ---- mal kabul ---- */
 const skYeniSatir=()=>({s:'',mk:'',u:'b',tutar:''});
@@ -1328,7 +1334,7 @@ function skKabulHTML(){const l=stokKalemler();if(!l.length)return skBosHTML();S.
   return `<div class="card box"><div class="row wr" style="margin-bottom:10px"><h3 style="margin:0">Gelen mal</h3><div class="sp"></div>
    <button class="btn o sm" disabled title="Yakında: toptancı faturasının fotoğrafından satırlar otomatik dolacak">Faturadan oku (yakında)</button></div>
    <label class="f" style="max-width:420px;margin-bottom:10px"><small>Tedarikçi / not (isteğe bağlı)</small><input value="${esc(S.sKabulNot||'')}" onchange="S.sKabulNot=this.value"></label>
-   <table class="tbl"><tr><th>Malzeme</th><th style="width:130px">Miktar</th><th style="width:110px">Birim</th><th style="width:150px">Toplam tutar (₺)</th><th style="width:50px"></th></tr>
+   <table class="tbl"><tr><th>Malzeme</th><th style="width:190px">Miktar</th><th style="width:110px">Birim</th><th style="width:150px">Toplam tutar (₺)</th><th style="width:50px"></th></tr>
    ${S.sKabul.map((x,i)=>{const k=stokK(x.s),u=k?SB[k.birim]:null;return `<tr><td><select onchange="A.skKSet(${i},'s',this.value)"><option value="">Seçin…</option>${l.map(y=>`<option value="${y.id}" ${y.id===x.s?'selected':''}>${esc(y.ad)}</option>`).join('')}</select></td>
     <td><input inputmode="decimal" value="${esc(x.mk)}" onchange="A.skKSet(${i},'mk',this.value)"></td>
     <td>${u?(u.k>1?`<select onchange="A.skKSet(${i},'u',this.value)"><option value="b" ${x.u!=='k'?'selected':''}>${u.b}</option><option value="k" ${x.u==='k'?'selected':''}>${u.kc}</option></select>`:u.b):'<span class="muted">—</span>'}</td>
@@ -1359,41 +1365,44 @@ function skHareketHTML(){const d=S.stokTarih||gun();const src=d===gun()?cache:(S
 /* ---- malzemeler (yönetici) ---- */
 function skKalemHTML(){const l=stokKalemler();
   return `<div class="card box"><div class="row wr" style="margin-bottom:10px"><h3 style="margin:0">Malzemeler (${l.length})</h3><div class="sp"></div>${!l.length?`<button class="btn o sm" onclick="A.skTaslak()">Menüden taslak oluştur</button>`:''}<button class="btn o sm" onclick="A.skIcecek()">İçecekleri bağla</button><button class="btn sm" onclick="A.skKalemEkle()">+ Malzeme</button></div>
-  ${l.length?`<table class="tbl"><tr><th>Ad</th><th style="width:150px">Birim</th><th style="width:170px">Kritik seviye</th><th>Birim maliyet</th><th style="width:60px"></th></tr>
+  ${l.length?`<table class="tbl"><tr><th>Ad</th><th style="width:150px">Birim</th><th style="width:250px">Reçetede kullanım birimi</th><th style="width:150px">Kritik seviye</th><th>Birim maliyet</th><th style="width:60px"></th></tr>
   ${l.map(k=>{const u=SB[k.birim]||SB.adet;return `<tr><td><input value="${esc(k.ad)}" onchange="A.skKalemSet('${k.id}','ad',this.value)"></td>
    <td><select onchange="A.skKalemSet('${k.id}','birim',this.value)">${Object.keys(SB).map(b=>`<option value="${b}" ${k.birim===b?'selected':''}>${{adet:'Adet',gr:'Gram (kg)',ml:'Mililitre (lt)'}[b]}</option>`).join('')}</select></td>
+   <td><div class="row" style="gap:6px;flex-wrap:nowrap"><span class="muted">1 ${u.b} =</span><input inputmode="decimal" value="${k.kb&&+k.kb.oran>0?k.kb.oran:''}" placeholder="" onchange="A.skKalemSet('${k.id}','kbOran',this.value)" style="max-width:60px"><input value="${esc(k.kb&&k.kb.ad||'')}" placeholder="${k.birim==='adet'?'ör. dilim':'ör. porsiyon'}" onchange="A.skKalemSet('${k.id}','kbAd',this.value)" style="max-width:90px"></div></td>
    <td><div class="row" style="gap:6px"><input inputmode="decimal" value="${k.kritik>0?sBuyuk(k.kritik,k.birim):''}" onchange="A.skKalemSet('${k.id}','kritik',this.value)" style="max-width:100px"><span class="muted">${u.b}</span></div></td>
    <td><div class="row" style="gap:6px"><input inputmode="decimal" value="${k.fiyat>0?Math.round(k.fiyat*u.k*100)/100:''}" onchange="A.skKalemSet('${k.id}','fiyat',this.value)" style="max-width:100px"><span class="muted">₺/${u.fb}</span></div></td>
    <td><button class="btn d sm" onclick="A.skKalemSil('${k.id}')">×</button></td></tr>`}).join('')}</table>`:skBosHTML()}
-  <p class="muted" style="margin-top:10px">Kritik seviyenin altına inen malzeme kasada ve yönetim sayfasında uyarı verir. Birim maliyet mal kabulde tutar girilince kendiliğinden güncellenir.</p></div>`}
+  <p class="muted" style="margin-top:10px">Kullanım birimi: stoğa bütün olarak girip reçetede parça olarak kullanılanlar için. Ör. Tost Ekmeği: 1 adet = 7 dilim → stoğa 10 ekmek girersin, reçeteye "1 dilim" yazarsın, her tostta 1/7 ekmek düşer. Kritik seviyenin altına inen malzeme kasada ve yönetim sayfasında uyarı verir. Birim maliyet mal kabulde tutar girilince kendiliğinden güncellenir.</p></div>`}
 
 /* ---- reçeteler (yönetici) ---- */
 const skSatirlar=(tip,key)=>((receteVeri()[tip]||{})[key])||[];
-const skMaliyet=l=>l.reduce((s,x)=>{const k=stokK(x.s);return s+(k&&+x.m>0?(+x.m)*(k.fiyat||0):0)},0);
+const skMaliyet=l=>l.reduce((s,x)=>{const k=stokK(x.s);return s+(k?sBaz(x,k)*(k.fiyat||0):0)},0);
 const skSecGruplari=u=>(u.gruplar||[]).map(grup).filter(Boolean);
+const skFiyatsiz=l=>l.some(x=>{const k=stokK(x.s);return k&&+x.m>0&&!(k.fiyat>0)});
+const skMaliyetMetin=(l,fiyat)=>skFiyatsiz(l)?'maliyet için alış fiyatı girilmemiş malzeme var':`maliyet ${tl(skMaliyet(l))}${fiyat>0?` · kâr %${Math.round((fiyat-skMaliyet(l))/fiyat*100)}`:''}`;
 function skUrunTam(u){const l=skSatirlar('urun',u.id);if(!l.length)return false;if(l.some(x=>!(+x.m>0)||!stokK(x.s)))return false;return true}
 const skSecenekAdlari=()=>[...new Set(secLib().flatMap(g=>g.ops.map(o=>o.ad)))];
 function skSatirEditor(tip,key){const l=skSatirlar(tip,key),ks=stokKalemler(),kj=jsq(key);
-  return `<table class="tbl"><tr><th>Malzeme</th><th style="width:130px">Miktar</th><th style="width:44px"></th></tr>${l.map((x,i)=>{const k=stokK(x.s);return `<tr><td><select style="width:100%;min-width:140px" onchange="A.skRSet('${tip}','${kj}',${i},'s',this.value)"><option value="">Seçin…</option>${ks.map(y=>`<option value="${y.id}" ${y.id===x.s?'selected':''}>${esc(y.ad)}</option>`).join('')}</select>${x.s&&!k?'<div class="muted" style="color:#C8361B">Malzeme silinmiş</div>':''}</td>
-   <td><div class="row" style="gap:6px"><input inputmode="decimal" value="${x.m??''}" placeholder="gir" onchange="A.skRSet('${tip}','${kj}',${i},'m',this.value)" style="max-width:72px;${+x.m>0?'':'border-color:#F0A08A'}"><span class="muted">${k?(SB[k.birim]||SB.adet).kc:''}</span></div></td>
+  return `<table class="tbl"><tr><th>Malzeme</th><th style="width:190px">Miktar</th><th style="width:44px"></th></tr>${l.map((x,i)=>{const k=stokK(x.s);return `<tr><td><select style="width:100%;min-width:110px" onchange="A.skRSet('${tip}','${kj}',${i},'s',this.value)"><option value="">Seçin…</option>${ks.map(y=>`<option value="${y.id}" ${y.id===x.s?'selected':''}>${esc(y.ad)}</option>`).join('')}</select>${x.s&&!k?'<div class="muted" style="color:#C8361B">Malzeme silinmiş</div>':''}</td>
+   <td><div class="row" style="gap:6px"><input inputmode="decimal" value="${x.m??''}" placeholder="gir" onchange="A.skRSet('${tip}','${kj}',${i},'m',this.value)" style="max-width:64px;${+x.m>0?'':'border-color:#F0A08A'}">${k?(skKb(k)?`<select style="width:92px;flex:none;padding:8px 6px" onchange="A.skRSet('${tip}','${kj}',${i},'u',this.value)"><option value="kb" ${skSatirBirim(x,k)==='kb'?'selected':''}>${esc(skKb(k).ad)}</option><option value="k" ${skSatirBirim(x,k)==='k'?'selected':''}>${(SB[k.birim]||SB.adet).kc}</option></select>`:`<span class="muted">${(SB[k.birim]||SB.adet).kc}</span>`):''}</div></td>
    <td><button class="btn d sm" onclick="A.skRSil('${tip}','${kj}',${i})">×</button></td></tr>`}).join('')}</table>
    <button class="btn o sm" style="margin-top:8px" onclick="A.skREkle('${tip}','${kj}')">+ Malzeme</button>`}
 function skReceteHTML(){if(!stokKalemler().length)return skBosHTML();const us=tumUrunler().filter(u=>u.aktif!==false),kl=[...new Set(us.map(u=>u.kat||'Diğer'))];
   if(S.sRecTip==='sec'){const ad=S.sRecSec&&skSecenekAdlari().includes(S.sRecSec)?S.sRecSec:null;
     const liste=skSecenekAdlari().map(a=>{const l=skSatirlar('secenek',a),tam=l.length&&l.every(x=>+x.m>0&&stokK(x.s));return `<button class="ml ${ad===a?'on':''}" onclick="A.skRSecSec('${jsq(a)}')"><span style="flex:1"><b>${esc(a)}</b><small>${l.length?(tam?'Tamam · +'+tl(skMaliyet(l)):'Gramaj eksik'):'Malzeme eklemez'}</small></span>${l.length?(tam?'✓':'<b style="color:#D6571F">!</b>'):''}</button>`}).join('');
-    return `${skRecSeg()}<div class="mn"><div class="card box" style="padding:12px 14px"><p class="muted" style="margin:4px 4px 10px">Seçenek seçilince eklenen malzeme. Ör. karışıkta "Kars Kaşarı" seçilirse kaç gram Kars kaşarı düşsün.</p>${liste}</div>
+    return `${skRecSeg()}<div class="mn mn-rec"><div class="card box" style="padding:12px 14px"><p class="muted" style="margin:4px 4px 10px">Seçenek seçilince eklenen malzeme. Ör. karışıkta "Kars Kaşarı" seçilirse kaç gram Kars kaşarı düşsün.</p>${liste}</div>
      <div class="card box panel">${ad?`<h3>${esc(ad)}</h3>${skSatirEditor('secenek',ad)}`:'<div class="empty">Soldan bir seçenek seçin</div>'}</div></div>`}
   const sel=urun(S.sRecUrun);
   const liste=kl.map(k=>`<div class="sub">${esc(k)}</div>${us.filter(u=>(u.kat||'Diğer')===k).map(u=>{const l=skSatirlar('urun',u.id),tam=skUrunTam(u),m=skMaliyet(l),pz=skSecGruplari(u).some(g=>g.ops.some(o=>skSatirlar('secenek',o.ad).length));
     return `<button class="ml ${S.sRecUrun===u.id?'on':''}" onclick="A.skRUrun('${u.id}')"><span style="flex:1"><b>${esc(u.ad)}</b><small>${!l.length?'Reçete yok':tam?(skFiyatsiz(l)?'Tamam · maliyet için alış fiyatı eksik':`Maliyet ${tl(m)}${pz?' + seçenek':''} · kâr %${u.fiyat>0?Math.round((u.fiyat-m)/u.fiyat*100):0}`):'Gramaj eksik'}</small></span>${tam?'✓':`<b style="color:#D6571F">!</b>`}</button>`}).join('')}`).join('');
   let ed='<div class="empty">Soldan bir ürün seçin</div>';
   if(sel){const l=skSatirlar('urun',sel.id),m=skMaliyet(l),gs=skSecGruplari(sel).filter(g=>g.ops.some(o=>skSatirlar('secenek',o.ad).length));
-    ed=`<h3>${esc(sel.ad)}</h3><div class="muted" style="margin-bottom:10px">Satış ${tl(sel.fiyat)} · ${skMaliyetMetin(l,sel.fiyat)}${gs.length?' (seçenek hariç)':''}</div>${skSatirEditor('urun',sel.id)}
+    ed=`<h3>${esc(sel.ad)}</h3><div class="muted" style="margin-bottom:10px">Satış ${tl(sel.fiyat)} · ${skUrunTam(sel)?skMaliyetMetin(l,sel.fiyat):'gramajı girilmemiş satır var'}${gs.length?' (seçenek hariç)':''}</div>${skSatirEditor('urun',sel.id)}
      ${gs.length?`<div class="sub" style="margin-top:14px">Seçime göre eklenen</div>${gs.map(g=>`<div class="muted">${esc(g.ad)}: ${g.ops.map(o=>{const ol=skSatirlar('secenek',o.ad);return ol.length?`${esc(o.ad)} +${tl(skMaliyet(ol))}`:''}).filter(Boolean).join(' · ')}</div>`).join('')}`:''}`}
   const hg=receteVeri().hizli||{};
   return `${skRecSeg()}<div class="card box" style="margin-bottom:14px"><div class="row wr" style="margin-bottom:6px"><h3 style="margin:0">Hızlı gramaj</h3><span class="muted" style="margin-left:10px">Taslaktan gelen satırların hepsine birden uygulanır; tek tek değiştirdiklerin de güncellenir.</span></div>
-   <div class="row wr" style="gap:12px">${HIZLI_GRAM.map(([r,a,b])=>`<label style="min-width:150px"><small class="muted">${a}</small><div class="row" style="gap:6px"><input inputmode="decimal" value="${hg[r]??''}" onchange="A.skHizli('${r}',this.value)" style="max-width:90px"><span class="muted">${b}</span></div></label>`).join('')}</div></div>
-   <div class="mn"><div class="card box" style="padding:12px 14px">${liste}</div><div class="card box panel">${ed}</div></div>`}
+   <div class="row wr" style="gap:12px">${HIZLI_GRAM.map(([r,a,b])=>{if(r==='ekmek'){const ek=stokKalemler().find(k=>k.ad==='Tost Ekmeği');if(skKb(ek))b=skKb(ek).ad}return `<label style="min-width:150px"><small class="muted">${a}</small><div class="row" style="gap:6px"><input inputmode="decimal" value="${hg[r]??''}" onchange="A.skHizli('${r}',this.value)" style="max-width:90px"><span class="muted">${b}</span></div></label>`}).join('')}</div>${(()=>{const ek=stokKalemler().find(k=>k.ad==='Tost Ekmeği');return ek&&!skKb(ek)?'<p class="muted" style="margin-top:8px">Ekmeği dilimle yazmak için önce "Malzemeler"de Tost Ekmeği satırına "1 adet = 7 dilim" gibi oran gir.</p>':''})()}</div>
+   <div class="mn mn-rec"><div class="card box" style="padding:12px 14px">${liste}</div><div class="card box panel">${ed}</div></div>`}
 const skRecSeg=()=>`<div class="seg" style="margin-bottom:14px;max-width:420px"><button class="${S.sRecTip!=='sec'?'on':''}" onclick="S.sRecTip='urun';render()">Ürün reçeteleri</button><button class="${S.sRecTip==='sec'?'on':''}" onclick="S.sRecTip='sec';render()">Seçenek reçeteleri</button></div>`;
 
 /* ---- eylemler ---- */
@@ -1432,7 +1441,7 @@ const STOK_EYLEM={
   async skKalemEkle(){const ad=await ask('Malzeme adı (ör. Tost ekmeği):','');if(!ad||!ad.trim())return;const b=/ekmek|şişe|kutu|adet/i.test(ad)?'adet':'gr';
     await skStokMut(st=>{skKalemOlustur(st,ad.trim(),b)});S.stokSek='kalem';render();toast('Eklendi; birimini ve kritik seviyesini kontrol edin')},
   async skKalemSet(id,f,v){await skStokMut(st=>{const k=st.kalemler[id];if(!k)return;const u=SB[k.birim]||SB.adet;
-    if(f==='ad'){const a=String(v).trim();if(a)k.ad=a}else if(f==='birim'){if(SB[v])k.birim=v}else if(f==='kritik'){const n=tnum(v);k.kritik=n>0?sYuv(n*u.k):0}else if(f==='fiyat'){const n=tnum(v);k.fiyat=n>0?n/u.k:0}})},
+    if(f==='ad'){const a=String(v).trim();if(a)k.ad=a}else if(f==='birim'){if(SB[v])k.birim=v}else if(f==='kritik'){const n=tnum(v);k.kritik=n>0?sYuv(n*u.k):0}else if(f==='fiyat'){const n=tnum(v);k.fiyat=n>0?n/u.k:0}else if(f==='kbAd'){k.kb=k.kb||{};k.kb.ad=String(v).trim();if(!k.kb.ad&&!(+k.kb.oran>0))delete k.kb}else if(f==='kbOran'){const n=tnum(v);k.kb=k.kb||{};k.kb.oran=n>0?n:0;if(n>0&&!k.kb.ad)k.kb.ad=k.birim==='adet'?'dilim':'porsiyon';if(!(n>0)&&!k.kb.ad)delete k.kb}})},
   async skKalemSil(id){const k=stokK(id);if(!k||!await ask(`"${k.ad}" silinsin mi? Reçetelerdeki satırları da kaldırılır.`))return;
     await skStokMut(st=>{delete st.kalemler[id]});await skRecMut(r=>{for(const t of ['urun','secenek'])for(const key in r[t])r[t][key]=r[t][key].filter(x=>x.s!==id)})},
   /* reçete */
@@ -1440,11 +1449,11 @@ const STOK_EYLEM={
   skRSecSec(a){S.sRecSec=a;render()},
   async skREkle(t,key){await skRecMut(r=>{(r[t][key]=r[t][key]||[]).push({s:'',m:null})})},
   async skRSil(t,key,i){await skRecMut(r=>{const l=r[t][key];if(l){l.splice(i,1);if(!l.length)delete r[t][key]}})},
-  async skRSet(t,key,i,f,v){await skRecMut(r=>{const x=(r[t][key]||[])[i];if(!x)return;if(f==='m'){const n=tnum(v);x.m=n>0?n:null}else x.s=v})},
+  async skRSet(t,key,i,f,v){await skRecMut(r=>{const x=(r[t][key]||[])[i];if(!x)return;if(f==='m'){const n=tnum(v);x.m=n>0?n:null;if(!x.u){const k=stokK(x.s);x.u=skSatirBirim(x,k)}}else if(f==='u')x.u=v==='kb'?'kb':'k';else{x.s=v;delete x.u}})},
   async skHizli(rol,v){const n=tnum(v),m=n>0?n:null;await skRecMut(r=>{r.hizli=r.hizli||{};if(m==null)delete r.hizli[rol];else r.hizli[rol]=m;for(const t of ['urun','secenek'])for(const key in r[t])for(const x of r[t][key])if(x.r===rol)x.m=m});toast('Uygulandı')},
   /* taslaklar */
   async skTaslak(){if(!await ask('Menüdeki ürünlere göre malzeme listesi ve reçete taslağı oluşturulsun mu?\n\nVar olan malzeme ve reçeteler silinmez; sadece eksikler eklenir. Gramajları sonra "Hızlı gramaj"dan girersin.'))return;
-    const ids={};await skStokMut(st=>{ids.ekmek=skKalemOlustur(st,'Tost Ekmeği','adet');STOK_TASLAK_ET.forEach(a=>ids[a]=skKalemOlustur(st,a,'gr'));PEYNIRLER.forEach(a=>ids[a]=skKalemOlustur(st,a,'gr'));
+    const ids={};await skStokMut(st=>{ids.ekmek=skKalemOlustur(st,'Tost Ekmeği','adet');if(!st.kalemler[ids.ekmek].kb)st.kalemler[ids.ekmek].kb={ad:'dilim',oran:0};STOK_TASLAK_ET.forEach(a=>ids[a]=skKalemOlustur(st,a,'gr'));PEYNIRLER.forEach(a=>ids[a]=skKalemOlustur(st,a,'gr'));
       ids.aci=skKalemOlustur(st,'Acı Salça','gr');ids.tatli=skKalemOlustur(st,'Tatlı Salça','gr');ids.domates=skKalemOlustur(st,'Domates','gr');ids.patates=skKalemOlustur(st,'Patates','gr');ids.sogan=skKalemOlustur(st,'Soğan Halkası','gr')});
     const peynirId=ad=>{const a=sNorm(ad);const p=PEYNIRLER.find(x=>sNorm(x)===a||sNorm(x).startsWith(a)||a.startsWith(sNorm(x)));return p?ids[p]:null};
     const etId=ad=>{const a=sNorm(ad);const e=STOK_TASLAK_ET.find(x=>a.startsWith(sNorm(x)));return e?ids[e]:null};
