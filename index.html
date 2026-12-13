@@ -1096,7 +1096,7 @@ function homeHTML(){const kasaM=S.mode==='kasa',h=S.hava||{},bl=bildirimler(),ny
 function guncelAlan(){const g=S.guncel,m=(S.kopru&&S.kopru.surum)||(S.sunucu&&S.sunucu.surum);if(!m)return 'Grillo POS';
   if(g&&g.geriAlindi)return `<b style="color:#D6571F">${esc(g.geriAlindi)}</b> <button class="btn sm o" onclick="A.guncelTamam()">Tamam</button>`;
   if(g&&g.yeni&&(S.mode==='kasa'||S.mode==='yonetici'))return `Sürüm ${esc(m)} · <button class="btn sm g" style="margin-left:6px" onclick="A.guncelle()">Güncelle (${esc(g.yeni)})</button>`;
-  return 'Grillo POS '+esc(m)}
+  return (S.mode==='kasa'||S.mode==='yonetici')?`<button class="lnk" style="background:none;border:0;color:inherit;font:inherit;text-decoration:underline dotted;cursor:pointer;padding:0" title="Güncelleme var mı bak" onclick="A.guncelle()">Grillo POS ${esc(m)} · güncellemeyi denetle</button>`:'Grillo POS '+esc(m)}
 
 /* ---------- paket servis (kasa) ---------- */
 const DURUM={yeni:'Yeni',hazirlaniyor:'Hazırlanıyor',yolda:'Yolda'};
@@ -1641,7 +1641,7 @@ const A={
   panel(m){if(S.user.rol!=='yonetici'||m==='yonetici')return;S.mode=m;setTimeout(()=>B.kimlik&&B.kimlik(),0);S.tab=null;S.masa=null;LS.set('tma_mode',m);if(m==='kasa')fisKontrol();render();scrollTo(0,0)},
   async tab(t){if(S.mode==='kasa'&&S.sepet.length&&S.masa!=null)await A.gonder(true);S.tab=t;S.masa=null;S.secMod=false;S.sec.clear();if(t==='gunsonu'){S.gs=null;S.gsTarih=null}render();scrollTo(0,0)},
   async ana(k){if(k==='@cekmece')return A.cekmece();if(k==='@yonetici')return A.panel('yonetici');if(k==='@kasa')return A.panel('kasa');if(k==='hizli'){S.tab='masalar';return A.masa(0)}A.tab(k)},
-  async guncelle(){S.ilkSurum=S.ilkSurum||(S.kopru&&S.kopru.surum)||(S.sunucu&&S.sunucu.surum);const g=await guncelGetir(true);if(!g||!g.yeni){render();return toast('Program güncel')}
+  async guncelle(){S.ilkSurum=S.ilkSurum||(S.kopru&&S.kopru.surum)||(S.sunucu&&S.sunucu.surum);const g=await guncelGetir(true);if(!g||!g.yeni){render();return toast(g&&g.hata?g.hata:!g?'Grillo Core\'a ulaşılamadı':'Program güncel ('+(g.mevcut||'')+')')}
     const ac=acikMasalar().length;
     if(!await ask(`Sürüm ${g.yeni} kurulsun mu?${g.notlar?'\n\nYenilikler: '+g.notlar:''}\n\nProgram yaklaşık 20 saniye kapanıp açılacak; bu sürede garsonlar sipariş gönderemez ve fiş basılmaz. Masalar, satışlar ve tüm ayarlar korunur, önce yedek alınır.${ac?`\n\nŞu an ${ac} açık masa var (silinmez).`:''}`))return;
     const ov=document.createElement('div');ov.style.cssText='position:fixed;inset:0;z-index:999;background:rgba(28,30,37,.72);display:flex;align-items:center;justify-content:center;color:#fff;font:600 20px Poppins,sans-serif;text-align:center';
